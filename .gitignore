@@ -1,0 +1,21 @@
+# Secrets and local config
+.env
+.env.*
+*.secret
+*.secrets
+topic.txt
+*topic*.txt
+ntfy*.txt
+secrets/
+*.key
+*.pem
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Dependencies and builds
+node_modules/
