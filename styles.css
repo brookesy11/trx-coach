@@ -184,7 +184,7 @@ body {
 @keyframes flash2 { 0% { opacity: 1; } 25% { opacity: 0; } 50% { opacity: 1; } 75% { opacity: 0; } 100% { opacity: 0; } }
 
 /* Home: Edit tomorrow / Redo today */
-.hActs { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+.hActs { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .hAct { min-height: 40px; padding: 0 14px; border: 0; background: none; color: #a8a8a8; font: inherit; font-size: 15px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #555; cursor: pointer; touch-action: manipulation; }
 .hAct:active { color: var(--fg); }
 
@@ -219,3 +219,22 @@ body {
 .pInput { flex: 1; min-width: 0; height: 48px; border: 2px solid var(--fg); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; font-size: 19px; font-weight: 700; padding: 0 12px; outline: none; }
 .pAdd { flex: 0 0 auto; height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--fg); color: var(--bg); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
 .tmrList li { gap: 8px; }
+
+/* History: past workouts from the log, plus the one-time device key */
+.hist { position: fixed; inset: 0; z-index: 16; background: var(--bg); color: var(--fg); display: flex; flex-direction: column;
+  padding: calc(var(--sat) + 10px) calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px); }
+.hist[hidden] { display: none; }
+.histSync { min-height: 44px; margin: 0; }
+.histBody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.histPair { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 6px 0 8px; }
+.histLbl { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); text-align: left; }
+.histInput { flex: none; width: 100%; height: 48px; user-select: text; -webkit-user-select: text; }
+.histSave { display: block; width: 100%; min-height: 52px; margin-top: 4px; border: 0; border-radius: 26px; background: var(--fg); color: var(--bg);
+  font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.histList { list-style: none; margin: 8px 0 0; padding: 0; text-align: left; }
+.histList li { border-top: 1px solid #2a2a2a; padding: 12px 0; }
+.histDate { font-size: 17px; font-weight: 800; }
+.histMeta { margin-top: 2px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.histEx { margin: 6px 0 0; font-size: 16px; font-weight: 700; line-height: 1.35; }
+.histAdd { margin: 4px 0 0; font-size: 14px; font-weight: 700; color: var(--dim); }
+.histEmpty { color: var(--dim); font-weight: 700; border-top: 0; }

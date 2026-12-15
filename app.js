@@ -66,6 +66,9 @@
       save("trx:history", load("trx:history", []).filter(function (k) { return k >= CUT; }));
       var day = load("trx:day", null); if (day && (!day.key || day.key < CUT)) LS.removeItem("trx:day");
       save("trx:pingq", load("trx:pingq", []).filter(function (b) { try { return JSON.parse(b).d >= CUT; } catch (e) { return false; } }));
+      save("trx:syncq", (load("trx:syncq", []) || []).filter(function (item) { var d = item && item.payload && item.payload.date; return d >= CUT; }));
+      save("trx:syncpark", (load("trx:syncpark", []) || []).filter(function (item) { var d = item && item.payload && item.payload.date; return d >= CUT; }));
+      save("trx:adds", (load("trx:adds", []) || []).filter(function (a) { return a && a.date >= CUT; }));
       var dated = /^trx:(pinged|rate|closed|ov):(\d{4}-\d{2}-\d{2})$/, rm = [];
       for (var i = 0; i < LS.length; i++) { var k = LS.key(i), m = dated.exec(k || ""); if (m && m[2] < CUT) rm.push(k); }
       rm.forEach(function (k) { LS.removeItem(k); });
@@ -104,6 +107,7 @@
   // ---- Completion ping (ntfy.sh): once per date, queued until a POST succeeds ----
   // The topic is never in the code: it lives only in this device's localStorage (trx:ntfyTopic), set when the phone was paired.
   var TOPIC_RE = /^[A-Za-z0-9_-]{16,64}$/;
+  var logSync = null;
   function pingTopic() { var t = load("trx:ntfyTopic", ""); return TOPIC_RE.test(t) ? t : ""; }
   // Done ping: sent for every counted finish (>= 10 min), even if an earlier finish for the same date
   // already pinged (e.g. an accidental short one before a Redo). An older unsent done ping for that date
@@ -140,12 +144,50 @@
     q.push(JSON.stringify({ t: tag, d: dateKey, r: r })); save("trx:pingq", q);
     var lg = load("trx:log", {}); if (lg[dateKey]) { lg[dateKey].r = r; save("trx:log", lg); }
     flushPings();
+    if (dateKey === plan.key) queueDbWorkout(r);
   }
   // New-move request for the box to research: {t:"add", name, slot, cat} ("test-add" in tests, ignored by the box).
   function queueAdd(o) {
     var pre = load("trx:pingPrefix", ""), q = load("trx:pingq", []);
     q.push(JSON.stringify({ t: pre ? pre + "-add" : "add", d: todayKey, name: o.name, slot: o.slot, cat: o.cat }));
     save("trx:pingq", q); flushPings();
+    queueDbAdd(o);
+  }
+  // Workout log (separate from ntfy). Same 10-minute rule. A test ping prefix skips the database,
+  // the way the bot ignores those pings. Failures stay in trx:syncq until a later flush.
+  function queueDbWorkout(ratingValue, secs) {
+    if (!logSync || load("trx:pingPrefix", "")) return;
+    try {
+      var dur = typeof secs === "number" ? secs : (st.startedAt && st.finishedAt ? Math.round((st.finishedAt - st.startedAt) / 1000) : 0);
+      if (dur < MIN_SEC) return;
+      var base = T.planFor(plan.key, null, bansFor(plan.key));
+      var exercises = plan.moves.map(function (name, i) {
+        var sets = 0, setsDone = 0;
+        S.forEach(function (step, si) {
+          if (step.kind === "work" && step.ex === i) { sets++; if (st.done[si]) setsDone++; }
+        });
+        return { slot: i + 1, name: name, swapped: name !== base.moves[i], setsDone: setsDone, sets: sets };
+      });
+      var r = ratingValue != null ? ratingValue : load("trx:rate:" + plan.key, 0);
+      logSync.queueWorkout({ date: plan.key, dayType: plan.focus, exercises: exercises, durationSec: dur, rating: logSync.ratingName(r) });
+    } catch (e) {}
+  }
+  function queueDbAdd(o) {
+    if (!logSync || load("trx:pingPrefix", "")) return;
+    try { logSync.queueAdd({ date: todayKey, name: o.name, slot: o.slot, cat: o.cat }); } catch (e) {}
+  }
+  function backfillLog() {
+    if (!logSync || load("trx:pingPrefix", "")) return;
+    if (LS.getItem("trx:dbbackfill")) return;
+    try {
+      var lg = load("trx:log", {}) || {};
+      Object.keys(lg).forEach(function (k) {
+        var row = lg[k];
+        if (!row || !(row.sec >= MIN_SEC)) return;
+        logSync.queueWorkout({ date: k, dayType: row.type || "Workout", exercises: [], durationSec: row.sec, rating: logSync.ratingName(row.r), partial: true });
+      });
+      LS.setItem("trx:dbbackfill", String(Date.now()));
+    } catch (e) {}
   }
   window.addEventListener("online", flushPings);
   setTimeout(flushPings, 1500);
@@ -287,6 +329,7 @@
       if (counted) try {
         var tag = load("trx:pingPrefix", "") || "done"; // tests set "test" so the bot ignores them
         queuePing(plan.key, JSON.stringify({ t: tag, d: plan.key, type: plan.focus.toUpperCase(), sec: secs, ex: plan.moves }));
+        queueDbWorkout(null, secs);
       } catch (e) {}
       beep(784, 0.2, 0.35); setTimeout(function () { beep(1046, 0.2, 0.35); }, 200); setTimeout(function () { beep(1318, 0.45, 0.35); }, 400);
       var nr = nonRest(), dn = nr.filter(function (i) { return st.done[i]; }).length;
@@ -507,7 +550,7 @@
   $("name").addEventListener("keydown", function (e) { if (e.key === "Enter") openHowto(); });
   $("hClose").addEventListener("click", closeHowto);
   $("howto").addEventListener("click", function (e) { if (e.target === $("howto")) closeHowto(); });
-  document.addEventListener("keydown", function (e) { if (e.key !== "Escape") return; if (!$("howto").hidden) closeHowto(); else if (!$("pick").hidden) closePick(); });
+  document.addEventListener("keydown", function (e) { if (e.key !== "Escape") return; if (!$("howto").hidden) closeHowto(); else if (!$("pick").hidden) closePick(); else if (!$("history").hidden) closeHistory(); });
 
   // ---- Name auto-fit: as large as possible, max 2 lines ----
   function fitName() {
@@ -693,6 +736,99 @@
     pendingOv = null; closeEdit();
   });
 
+  function fmtDur(sec) {
+    var t = Math.max(0, sec | 0), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return h ? h + ":" + p(m) + ":" + p(s) : m + ":" + p(s);
+  }
+  var RATE_LBL = { easy: "Easy", solid: "Solid", brutal: "Brutal" };
+  function fillPairForm() {
+    if (!logSync) return;
+    var cfg = logSync.config();
+    $("histBase").value = cfg.apiBase || "";
+    $("histKey").value = "";
+    $("histKey").placeholder = cfg.paired ? "Key saved on this phone" : "Paste once";
+    $("histForget").hidden = !cfg.paired;
+  }
+  function renderHistory(data) {
+    var ol = $("histList"); ol.innerHTML = "";
+    data = data || {};
+    var workouts = data.workouts || [], adds = data.adds || [], byDate = {};
+    adds.forEach(function (a) { if (a && a.date) (byDate[a.date] = byDate[a.date] || []).push(a); });
+    if (!workouts.length) {
+      var empty = document.createElement("li"); empty.className = "histEmpty";
+      empty.textContent = data.error === "unpaired" ? "Save the log address and device key to see past workouts."
+        : data.error === "unauthorized" ? "That device key was rejected."
+        : data.error ? "Couldn't load history. Workouts stay on this phone until sync works."
+        : "No workouts in the log yet.";
+      ol.appendChild(empty);
+    }
+    workouts.forEach(function (w) {
+      var li = document.createElement("li");
+      var date = document.createElement("div"); date.className = "histDate"; date.textContent = fmtDate(w.date);
+      var meta = document.createElement("div"); meta.className = "histMeta";
+      var bits = [w.dayType || "Workout", fmtDur(w.durationSec || 0)];
+      if (w.rating && RATE_LBL[w.rating]) bits.push(RATE_LBL[w.rating]);
+      meta.textContent = bits.join(" \u00b7 ");
+      li.appendChild(date); li.appendChild(meta);
+      if (w.exercises && w.exercises.length) {
+        var ex = document.createElement("p"); ex.className = "histEx";
+        ex.textContent = w.exercises.map(function (e) { return e.swapped ? e.name + " (swap)" : e.name; }).join(", ");
+        li.appendChild(ex);
+      } else {
+        var miss = document.createElement("p"); miss.className = "histAdd"; miss.textContent = "Moves not on this log"; li.appendChild(miss);
+      }
+      (byDate[w.date] || []).forEach(function (a) {
+        var p = document.createElement("p"); p.className = "histAdd"; p.textContent = "+ " + a.name; li.appendChild(p);
+      });
+      ol.appendChild(li);
+    });
+    var parts = [];
+    if (logSync && logSync.pendingCount()) parts.push(logSync.pendingCount() + " waiting to sync");
+    if (logSync && logSync.parkedCount()) parts.push(logSync.parkedCount() + " could not be stored");
+    if (data.error === "unauthorized") parts.push("Device key was rejected");
+    else if (data.error === "offline") parts.push("Offline. This list may be old.");
+    $("histNote").textContent = parts.join(" \u00b7 ");
+  }
+  function loadHistory() {
+    if (!logSync) { renderHistory({ error: "unpaired", workouts: [], adds: [] }); return; }
+    logSync.history().then(function (res) {
+      res = res || { error: "offline" };
+      if (res.workouts) save("trx:histcache", { workouts: res.workouts, adds: res.adds || [] });
+      else {
+        var cache = load("trx:histcache", null);
+        res.workouts = cache && cache.workouts || [];
+        res.adds = cache && cache.adds || [];
+      }
+      renderHistory(res);
+    }).catch(function () {
+      var cache = load("trx:histcache", null);
+      renderHistory({ error: "offline", workouts: cache && cache.workouts || [], adds: cache && cache.adds || [] });
+    });
+  }
+  function closeHistory() { $("history").hidden = true; }
+  function openHistory() { $("history").hidden = false; fillPairForm(); loadHistory(); }
+  $("histBtn").addEventListener("click", openHistory);
+  $("histClose").addEventListener("click", closeHistory);
+  $("histSync").addEventListener("click", function () {
+    if (!logSync) return;
+    logSync.retryParked(); logSync.wake();
+    setTimeout(loadHistory, 500);
+  });
+  $("histForget").addEventListener("click", function () {
+    if (!logSync) return;
+    logSync.clearKey(); fillPairForm();
+    renderHistory({ error: "unpaired", workouts: [], adds: [] });
+  });
+  $("histPair").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!logSync) return;
+    var err = logSync.setConfig($("histBase").value, $("histKey").value);
+    $("histKey").value = "";
+    if (err) { $("histNote").textContent = err; return; }
+    fillPairForm(); logSync.wake(); loadHistory();
+  });
+
   $("redoBtn").addEventListener("click", function () {
     try { localStorage.removeItem("trx:closed:" + plan.key); } catch (e) {}
     pendingOv = null; reset();
@@ -728,6 +864,16 @@
   window.addEventListener("pagehide", persist);
 
   window.TRXAPP = { flash: flash, beep: beep, unlockAudio: unlockAudio, acquireWake: acquireWake, releaseWake: releaseWake, maybeReload: maybeReload };
+  try {
+    if (window.TRXSync) {
+      logSync = window.TRXSync.create({ storage: LS });
+      backfillLog();
+      window.addEventListener("online", function () { logSync.flush(); });
+      window.addEventListener("pagehide", function () { logSync.flush(); });
+      setInterval(function () { if (logSync) logSync.flush(); }, 30000);
+      setTimeout(function () { if (logSync) logSync.flush(); }, 1600);
+    }
+  } catch (e) { logSync = null; }
   initDay();
 
   if ("serviceWorker" in navigator) {

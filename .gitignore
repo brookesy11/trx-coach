@@ -1,6 +1,8 @@
 # Secrets and local config
 .env
 .env.*
+!.env.example
+.vercel/
 *.secret
 *.secrets
 topic.txt

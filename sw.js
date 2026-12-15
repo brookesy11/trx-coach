@@ -1,6 +1,6 @@
 /* TRX Coach service worker: network first so updates show right away, cache as offline fallback. */
-var CACHE = "trx-coach-v21";
-var ASSETS = ["./", "index.html", "styles.css", "app.js", "workouts.js", "howto.js", "timer.js", "manifest.json",
+var CACHE = "trx-coach-v22";
+var ASSETS = ["./", "index.html", "styles.css", "app.js", "log-merge.js", "sync.js", "workouts.js", "howto.js", "timer.js", "manifest.json",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", function (e) {
@@ -19,6 +19,7 @@ self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
   var url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
+  if (/\/api\//.test(url.pathname)) return;
   e.respondWith(
     fetch(e.request, { cache: "no-cache" }).then(function (res) {
       if (res && res.status === 200 && res.type === "basic") {

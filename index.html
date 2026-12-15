@@ -94,6 +94,7 @@
       <button class="hTimer" type="button" data-t="intv">Intervals</button>
     </div>
     <div class="hActs">
+      <button id="histBtn" class="hAct" type="button">History</button>
       <button id="editBtn" class="hAct" type="button">Edit tomorrow</button>
       <button id="redoBtn" class="hAct" type="button">Redo today</button>
     </div>
@@ -113,6 +114,22 @@
   <div class="tTop"><button id="pClose" class="tIcon" type="button" aria-label="Back">&times;</button><span id="pTitle" class="tTitle">Pick</span><span class="tIconSpacer"></span></div>
   <p id="pHint" class="eHint pHint"></p>
   <ol id="pList" class="eList pList"></ol>
+</section>
+
+<section id="history" class="hist" hidden>
+  <div class="tTop"><button id="histClose" class="tIcon" type="button" aria-label="Back">&times;</button><span class="tTitle">History</span><button id="histSync" class="hAct histSync" type="button">Sync</button></div>
+  <div class="histBody">
+    <form id="histPair" class="histPair" method="post" action="#">
+      <label class="histLbl" for="histBase">Log address</label>
+      <input id="histBase" class="pInput histInput" type="url" inputmode="url" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="https://your-project.vercel.app">
+      <label class="histLbl" for="histKey">Device key</label>
+      <input id="histKey" class="pInput histInput" type="password" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Paste once">
+      <button id="histSave" class="histSave" type="submit">Save on this phone</button>
+      <button id="histForget" class="hAct" type="button" hidden>Forget key</button>
+    </form>
+    <p id="histNote" class="eHint"></p>
+    <ol id="histList" class="histList"></ol>
+  </div>
 </section>
 
 <section id="finish" class="finish" hidden>
@@ -143,6 +160,8 @@
 <script src="workouts.js"></script>
 <script src="howto.js"></script>
 <script src="timer.js"></script>
+<script src="log-merge.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
